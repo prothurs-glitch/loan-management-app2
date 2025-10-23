@@ -1,0 +1,312 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String
+  domain      String   @unique
+  subdomain   String   @unique
+  logo        String?
+  primaryColor String? @default("#2563EB")
+  settings    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  users       User[]
+  loans       Loan[]
+  customers   Customer[]
+  documents   Document[]
+  
+  @@map("tenants")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      Role
+  isActive  Boolean  @default(true)
+  avatar    String?
+  phone     String?
+  lastLogin DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  assignedLoans    Loan[]        @relation("AssignedOfficer")
+  payments         Payment[]
+  auditLogs        AuditLog[]
+  documentComments DocumentComment[]
+  
+  @@map("users")
+}
+
+model Customer {
+  id          String   @id @default(cuid())
+  firstName   String
+  lastName    String
+  email       String
+  phone       String
+  address     String
+  city        String
+  state       String
+  zipCode     String
+  country     String   @default("US")
+  dateOfBirth DateTime?
+  ssn         String?
+  creditScore Int?
+  riskLevel   RiskLevel @default(LOW)
+  status      CustomerStatus @default(ACTIVE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  loans       Loan[]
+  documents   Document[]
+  creditChecks CreditCheck[]
+  
+  @@map("customers")
+}
+
+model Loan {
+  id               String   @id @default(cuid())
+  loanNumber       String   @unique
+  amount           Decimal  @db.Decimal(12, 2)
+  interestRate     Decimal  @db.Decimal(5, 4)
+  term             Int      // in months
+  status           LoanStatus @default(DRAFT)
+  purpose          String
+  description      String?
+  applicationDate  DateTime @default(now())
+  approvalDate     DateTime?
+  disbursementDate DateTime?
+  maturityDate     DateTime
+  monthlyPayment   Decimal  @db.Decimal(10, 2)
+  remainingBalance Decimal  @db.Decimal(12, 2)
+  totalInterest    Decimal  @db.Decimal(12, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  customerId       String
+  customer         Customer @relation(fields: [customerId], references: [id])
+  
+  assignedOfficerId String?
+  assignedOfficer   User?    @relation("AssignedOfficer", fields: [assignedOfficerId], references: [id])
+  
+  payments         Payment[]
+  documents        Document[]
+  approvalWorkflows ApprovalWorkflow[]
+  
+  @@map("loans")
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  paymentNumber   String   @unique
+  amount          Decimal  @db.Decimal(10, 2)
+  dueDate         DateTime
+  paidDate        DateTime?
+  status          PaymentStatus @default(PENDING)
+  paymentMethod   PaymentMethod?
+  referenceNumber String?
+  notes           String?
+  lateFee         Decimal? @db.Decimal(8, 2)
+  principalAmount Decimal  @db.Decimal(10, 2)
+  interestAmount  Decimal  @db.Decimal(10, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  loanId          String
+  loan            Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  
+  processedById   String?
+  processedBy     User?    @relation(fields: [processedById], references: [id])
+  
+  @@map("payments")
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  filename    String
+  originalName String
+  mimeType    String
+  size        Int
+  path        String
+  category    DocumentCategory
+  status      DocumentStatus @default(PENDING)
+  isRequired  Boolean  @default(false)
+  uploadedAt  DateTime @default(now())
+  expiresAt   DateTime?
+  
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  
+  loanId      String?
+  loan        Loan?     @relation(fields: [loanId], references: [id])
+  
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  
+  comments    DocumentComment[]
+  
+  @@map("documents")
+}
+
+model DocumentComment {
+  id         String   @id @default(cuid())
+  comment    String
+  createdAt  DateTime @default(now())
+  
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  
+  @@map("document_comments")
+}
+
+model ApprovalWorkflow {
+  id        String   @id @default(cuid())
+  step      Int
+  status    WorkflowStatus @default(PENDING)
+  comments  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  loanId    String
+  loan      Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  
+  approverId String
+  approver   User     @relation(fields: [approverId], references: [id])
+  
+  @@unique([loanId, step])
+  @@map("approval_workflows")
+}
+
+model CreditCheck {
+  id             String   @id @default(cuid())
+  provider       String
+  score          Int
+  reportNumber   String
+  status         String
+  details        Json?
+  checkedAt      DateTime @default(now())
+  
+  customerId     String
+  customer       Customer @relation(fields: [customerId], references: [id])
+  
+  @@map("credit_checks")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  action      String
+  entity      String
+  entityId    String
+  oldValues   Json?
+  newValues   Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  
+  @@map("audit_logs")
+}
+
+// Enums
+enum Role {
+  ADMIN
+  MANAGER
+  OFFICER
+  AUDITOR
+  CUSTOMER
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum LoanStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  DECLINED
+  DISBURSED
+  CLOSED
+  DEFAULTED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  LATE
+  PARTIAL
+  DEFAULTED
+}
+
+enum PaymentMethod {
+  CHECK
+  WIRE_TRANSFER
+  ACH
+  CREDIT_CARD
+  CASH
+}
+
+enum DocumentCategory {
+  APPLICATION
+  IDENTIFICATION
+  INCOME_VERIFICATION
+  BANK_STATEMENTS
+  ASSETS
+  INSURANCE
+  LEGAL
+  COMMUNICATION
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum WorkflowStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+}

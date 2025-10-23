@@ -1,0 +1,22 @@
+{
+  "name": "enterprise-loan-management",
+  "version": "1.0.0",
+  "description": "Enterprise Loan Management Platform for Businesses",
+  "main": "server/index.js",
+  "scripts": {
+    "dev": "concurrently \"npm run server:dev\" \"npm run client:dev\"",
+    "server:dev": "cd server && npm run dev",
+    "client:dev": "cd client && npm run dev",
+    "server": "cd server && npm start",
+    "client": "cd client && npm start",
+    "build": "cd client && npm run build",
+    "install:all": "npm install && cd server && npm install && cd ../client && npm install",
+    "setup": "npm run install:all && cd server && npx prisma migrate dev && npx prisma generate"
+  },
+  "keywords": ["loan", "management", "enterprise", "fintech", "business"],
+  "author": "MiniMax Agent",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
